@@ -1,0 +1,11 @@
+const test=require('node:test');const assert=require('node:assert/strict');
+const {telemetry,analyze,toCSV,scenarios}=require('./simulation');
+test('normal scenario contains 6 active devices and no alerts',()=>{const d=telemetry('normal');assert.equal(d.length,6);assert.equal(analyze(d).online,6);assert.equal(analyze(d).alerts.length,0)});
+test('cooling failure triggers six temperature alerts',()=>{const m=analyze(telemetry('heat'));assert.equal(m.alerts.length,6);assert.ok(m.alerts.every(a=>a.msg.includes('temperature')))});
+test('load scenario triggers CPU alerts',()=>assert.ok(analyze(telemetry('load')).alerts.some(a=>a.msg.includes('CPU'))));
+test('outage isolates server SRV-04 and removes its power consumption',()=>{const d=telemetry('outage');assert.equal(analyze(d).online,5);assert.equal(d[3].power,0);assert.equal(d[3].temp,null);assert.equal(analyze(d).alerts[0].id,'SRV-04')});
+test('simulation produces deterministic telemetry',()=>assert.deepEqual(telemetry('normal',4),telemetry('normal',4)));
+test('all telemetry remains bounded across 100 steps',()=>{for(const s of scenarios)for(let n=0;n<100;n++)for(const d of telemetry(s,n)){assert.ok(d.cpu>=0&&d.cpu<=100);assert.ok(d.mem>=0&&d.mem<=100);assert.ok(d.power>=0)}});
+test('empty inventory yields safe aggregate output',()=>assert.deepEqual(analyze([]),{online:0,cpu:0,temp:null,power:0,alerts:[]}));
+test('invalid inputs fail explicitly',()=>{assert.throws(()=>telemetry('invalid'),RangeError);assert.throws(()=>telemetry('normal',-1),RangeError);assert.throws(()=>telemetry('normal',1.5),RangeError)});
+test('CSV includes header, six records and outage marker',()=>{const csv=toCSV(telemetry('outage'));assert.equal(csv.trim().split('\n').length,7);assert.match(csv,/SRV-04,07-08,,,,0,Offline/);assert.match(csv,/device,rack_u,cpu_percent/)});
